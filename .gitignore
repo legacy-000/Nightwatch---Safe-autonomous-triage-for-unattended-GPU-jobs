@@ -10,3 +10,4 @@ KILL
 STOP
 RUNNING
 heartbeat.json
+.nightwatch_aws_state.json

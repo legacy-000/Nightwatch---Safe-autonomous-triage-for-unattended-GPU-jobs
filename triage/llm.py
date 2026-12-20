@@ -29,7 +29,7 @@ class ScriptedLLM:
 class NIMClient:
     BASE_URL = "https://integrate.api.nvidia.com/v1"
 
-    def __init__(self, model: str | None = None, api_key: str | None = None, timeout: float = 180):
+    def __init__(self, model: str | None = None, api_key: str | None = None, timeout: float = 180, base_url: str | None = None):
         from openai import OpenAI  # imported lazily so tests need no key
 
         key = api_key or os.environ.get("NVIDIA_API_KEY")
@@ -38,7 +38,7 @@ class NIMClient:
             raise RuntimeError("set NVIDIA_API_KEY (from build.nvidia.com); never hard-code it")
         if not self.model:
             raise RuntimeError("set NIM_MODEL to a model id confirmed on build.nvidia.com")
-        self._c = OpenAI(base_url=os.environ.get("NIM_BASE_URL", self.BASE_URL), api_key=key, timeout=timeout, max_retries=1)
+        self._c = OpenAI(base_url=base_url or os.environ.get("NIM_BASE_URL", self.BASE_URL), api_key=key, timeout=timeout, max_retries=1)
 
     def complete(self, messages: list[dict]) -> str:
         from openai import BadRequestError

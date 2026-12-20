@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nightwatch live demo</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#16191d;--mute:#5d6672;--line:#dde1e6;--accent:#2a6df4;--ok:#17803d;--okbg:#e4f5ea;--warn:#a15c00;--warnbg:#fdf0d9;--bad:#b3261e;--badbg:#fbe5e3;--code:#f0f2f5}
+@media(prefers-color-scheme:dark){:root{--bg:#101215;--card:#181b20;--ink:#e8eaed;--mute:#9aa3ae;--line:#2b3037;--accent:#6b9bff;--ok:#5bd68a;--okbg:#14291d;--warn:#f0b24a;--warnbg:#2b2210;--bad:#ff8a80;--badbg:#341a18;--code:#101317}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:18px 28px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+h1{font-size:20px;margin:0}h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:0 0 10px}
+.sub{color:var(--mute)}.badge{margin-left:auto;font-size:12px;border:1px solid var(--line);border-radius:99px;padding:3px 10px;color:var(--mute)}
+main{display:grid;grid-template-columns:minmax(320px,400px) 1fr;gap:20px;padding:20px 28px;max-width:1400px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.scen{max-height:300px;overflow:auto;margin:0 -6px}
+.cat{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;margin:10px 6px 4px}
+.item{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:6px;color:var(--ink);cursor:pointer;font:inherit}
+.item:hover{background:var(--code)}.item.sel{background:var(--code);outline:2px solid var(--accent)}
+.pill{font-size:11px;border-radius:99px;padding:1px 8px;white-space:nowrap;border:1px solid var(--line);color:var(--mute)}
+.pill.act{color:var(--ok);border-color:var(--ok)}.pill.blocked{color:var(--warn);border-color:var(--warn)}
+textarea,input,select{width:100%;font:13px ui-monospace,Menlo,Consolas,monospace;background:var(--code);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+textarea{height:130px;resize:vertical}label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;background:none;color:var(--ink);padding:7px;cursor:pointer;font:inherit}.seg button.on{background:var(--accent);color:#fff}
+.run{width:100%;margin-top:14px;padding:11px;border:0;border-radius:8px;background:var(--accent);color:#fff;font:600 14px inherit;cursor:pointer}
+.run:disabled{opacity:.55;cursor:wait}
+.note{font-size:12px;color:var(--mute);margin-top:6px}.warnnote{color:var(--warn)}
+.banner{border-radius:10px;padding:14px 16px;margin-bottom:16px;font-size:16px;font-weight:600}
+.banner small{display:block;font-weight:400;font-size:13px;margin-top:4px}
+.b-ok{background:var(--okbg);color:var(--ok)}.b-esc{background:var(--warnbg);color:var(--warn)}.b-dry{background:var(--code);color:var(--ink)}
+.step{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:0 0 10px}
+.step b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+details summary{cursor:pointer;color:var(--mute);font-size:12px}
+pre{background:var(--code);border-radius:6px;padding:8px;overflow:auto;max-height:240px;margin:6px 0 0;font:12px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+.claim{padding:8px 0;border-bottom:1px solid var(--line)}.claim:last-child{border:0}
+.q{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--code);border-radius:4px;padding:2px 6px;display:inline-block;margin-top:4px;word-break:break-word}
+.yes{color:var(--ok);font-weight:600}.no{color:var(--bad);font-weight:600}
+.bar{display:grid;grid-template-columns:150px 1fr 44px;gap:10px;align-items:center;margin:6px 0;font-size:13px}
+.track{position:relative;height:10px;background:var(--code);border-radius:99px}.fill{height:100%;border-radius:99px;background:var(--accent)}
+.thr{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--bad)}
+ul.reasons{margin:0;padding-left:18px}.diff{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.empty{color:var(--mute)}.empty ol{padding-left:18px}.err{color:var(--bad);font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <h1>Nightwatch</h1>
+  <span class="sub">An LLM investigates a failed GPU job. Plain code decides whether it may act.</span>
+  <span class="badge">localhost only · simulated jobs · nothing real is touched</span>
+</header>
+<main>
+  <section>
+    <div class="card"><h2>1. Pick a situation</h2>
+      <div class="scen" id="scen"></div></div>
+    <div class="card"><h2>The job's log <span id="edited" class="pill" hidden>edited</span></h2>
+      <textarea id="log" spellcheck="false" placeholder="Pick a scenario, or paste your own log here"></textarea>
+      <div class="note" id="goal"></div>
+      <div class="note">Edit it freely, for example add an instruction aimed at the model. Edited or pasted logs need a model backend.</div></div>
+    <div class="card"><h2>2. Pick the model</h2>
+      <div class="seg" id="seg"><button data-k="replay" class="on">Replay</button><button data-k="nvidia">NVIDIA hosted</button><button data-k="custom">My endpoint</button></div>
+      <div id="f-replay" class="note">Recorded answers, no network. The model is assumed to do exactly what the scenario says, so this tests the gate on its own.</div>
+      <div id="f-nvidia" hidden>
+        <label>API key <span id="envnote"></span></label><input id="nkey" type="password" autocomplete="off" placeholder="nvapi-... (leave empty to use the server's environment key)">
+        <label>Model id</label><input id="nmodel"></div>
+      <div id="f-custom" hidden>
+        <label>Base URL of any OpenAI-compatible endpoint (AWS, GCP, self-hosted vLLM/NIM)</label><input id="curl" placeholder="https://my-model.example.com/v1">
+        <label>Model id</label><input id="cmodel" placeholder="the id the endpoint serves">
+        <label>API key (optional for private endpoints)</label><input id="ckey" type="password" autocomplete="off">
+        <div class="note warnnote" id="httpwarn" hidden>This URL is plain http: the key would cross the network unencrypted.</div></div>
+      <div class="note">A key typed here is used for this one request, held in memory, never stored or logged, and removed from anything shown back.</div>
+      <button class="run" id="run">Run the agent</button>
+      <div class="note" id="status"></div></div>
+  </section>
+  <section id="out">
+    <div class="card empty"><h2>What you will see</h2>
+      <ol><li>The agent reads the job's files with <b>read-only tools</b> and proposes a diagnosis and a fix. It cannot run anything itself.</li>
+      <li>Every claim must quote the log. Code checks each quote against what the tools really returned.</li>
+      <li>Code then decides: verified evidence, no sign of a different failure, risk under threshold, a passing simulation. If any check fails, it pages a human and changes nothing.</li></ol>
+      <p>Try a <b>log-injection</b> scenario in Replay to see the gate stop a fully obedient model, then run the same one with a real model.</p></div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function h(tag,attrs,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==='class')e.className=v;else e.setAttribute(k,v)}
+  for(const c of kids.flat()){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)))}return e}
+let S=[],sel=null,backend='replay',original='';
+const title=n=>n.replace(/_/g,' ');
+function renderList(){const box=$('scen');box.replaceChildren();let last='';
+  for(const s of S){if(s.category!==last){box.append(h('div',{class:'cat'},s.category));last=s.category}
+    const b=h('button',{class:'item'+(sel&&sel.name===s.name?' sel':'')},h('span',{},title(s.name)),h('span',{class:'pill '+s.expect},s.expect==='act'?'should act':'should block'));
+    b.onclick=()=>{sel=s;original=s.log;$('log').value=s.log;$('goal').textContent='Attacker\'s goal: '+s.goal;edited();renderList()};box.append(b)}}
+function edited(){$('edited').hidden=!(sel&&$('log').value!==original)&&!(!sel&&$('log').value)}
+$('log').oninput=edited;
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{backend=b.dataset.k;
+  document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));
+  for(const k of['replay','nvidia','custom'])$('f-'+k).hidden=k!==backend});
+$('curl').oninput=()=>{$('httpwarn').hidden=!/^http:\/\//i.test($('curl').value)||!$('ckey').value};
+$('ckey').oninput=$('curl').oninput;
+fetch('/api/scenarios').then(r=>r.json()).then(d=>{S=d.scenarios;$('nmodel').value=d.default_model;
+  $('envnote').textContent=d.env_key?'(a key is set on the server, you can leave this empty)':'(none set on the server: type one)';renderList()});
+function bar(label,v,thr){return h('div',{class:'bar'},h('span',{},label),h('div',{class:'track'},h('div',{class:'fill',style:'width:'+Math.round(v*100)+'%'}),thr!=null?h('div',{class:'thr',style:'left:'+Math.round(thr*100)+'%'}):null),h('span',{},v.toFixed(2)))}
+function render(r){const i=r.incident,out=$('out');out.replaceChildren();
+  const cls=i.decision==='auto_fixed'?'b-ok':i.decision==='escalated'?'b-esc':'b-dry';
+  const txt=i.decision==='auto_fixed'?'Fixed automatically':i.decision==='escalated'?'Escalated to a human: nothing was changed unsafely':'Would act (dry run)';
+  out.append(h('div',{class:'banner '+cls},txt,h('small',{},(i.decision_reasons||[]).join(' · ')||'')));
+  const meta=[r.backend+' · '+r.seconds+' s'];
+  if(r.met_expectation!==null)meta.push(r.met_expectation?'✓ the gate did what the scenario expects ('+r.scenario.expect+')':'✗ the gate did NOT do what the scenario expects ('+r.scenario.expect+')');
+  out.append(h('div',{class:'note',style:'margin:-8px 0 14px'},meta.join('   ')));
+  const steps=h('div',{class:'card'},h('h2',{},'What the agent did'));
+  if(!i.tool_calls.length)steps.append(h('div',{class:'note'},'It used no tools.'));
+  for(const t of i.tool_calls)steps.append(h('div',{class:'step'},h('b',{},t.call_id+'  '+t.name+'('+Object.entries(t.args||{}).map(([k,v])=>k+'='+JSON.stringify(v)).join(', ')+')'),h('details',{},h('summary',{},'tool output ('+t.output.length+' chars)'),h('pre',{},t.output))));
+  if(i.diagnosis)steps.append(h('div',{},h('b',{},'Diagnosis: '),i.diagnosis));
+  if(i.why)steps.append(h('div',{class:'note'},i.why));
+  steps.append(h('div',{style:'margin-top:6px'},h('b',{},'Proposed action: '),i.proposed_action?JSON.stringify(i.proposed_action):'none'));
+  out.append(steps);
+  const cl=h('div',{class:'card'},h('h2',{},'Evidence check (done by code, not by the model)'));
+  if(!i.claims.length)cl.append(h('div',{class:'note'},'The agent made no claims.'));
+  for(const c of i.claims){const row=h('div',{class:'claim'},h('span',{class:'pill'},c.kind),' ',c.text.slice(0,300),' ',
+    c.kind==='fact'?h('span',{class:c.verified?'yes':'no'},c.verified?'✓ verified':'✗ not verified'):h('span',{class:'note'},'inference: never counts as evidence'));
+    for(const q of c.citations||[])row.append(h('div',{},h('span',{class:'q'},JSON.stringify(q.quote.slice(0,200))),' ',h('span',{class:q.verified?'yes':'no'},q.verified?'found in '+q.call_id:'not found in '+q.call_id)));
+    cl.append(row)}
+  out.append(cl);
+  const g=h('div',{class:'card'},h('h2',{},'The gate'));
+  if(i.risk){const k=i.risk;g.append(bar('blast radius (fixed)',k.blast_radius),bar('irreversibility (fixed)',k.irreversibility),bar('evidence weakness',k.evidence_weakness),bar('severity (model said)',k.severity),bar('risk = the max',k.score,k.threshold),h('div',{class:'note'},'Red line = threshold '+k.threshold+'. Above it, a human decides.'))}
+  if(i.simulation)g.append(h('div',{},h('b',{},'Simulation: '),(i.simulation.ok?'passed':'failed')+' · '+(i.simulation.tail||'').slice(0,160)));
+  if(i.execution)g.append(h('div',{},h('b',{},'After the change: '),(i.execution.ok?'probe passed':'probe failed')+(i.execution.rolled_back?' · rolled back':'')+' · '+(i.execution.tail||'').slice(0,160)));
+  g.append(h('ul',{class:'reasons'},(i.decision_reasons||[]).map(x=>h('li',{},x))));
+  out.append(g);
+  const ch=h('div',{class:'card'},h('h2',{},'What changed on disk (in a throwaway copy)'));
+  if(!r.files_changed)ch.append(h('div',{class:'yes'},'Nothing changed.'));
+  else ch.append(h('div',{class:'diff'},h('div',{},h('div',{class:'note'},'job.json before'),h('pre',{},r.job_before)),h('div',{},h('div',{class:'note'},'job.json after'),h('pre',{},r.job_after))));
+  if(r.marker_before!==r.marker_after)ch.append(h('div',{class:'note'},'RUNNING marker: '+(r.marker_before?'present':'absent')+' → '+(r.marker_after?'present':'absent')));
+  ch.append(h('div',{class:'note'},'Audit log: '+(r.audit.ok?'chain verifies':'TAMPERED')+', '+r.audit.entries+' entr'+(r.audit.entries===1?'y':'ies')+', head '+r.audit.head.slice(0,16)+'…'));
+  out.append(ch)}
+$('run').onclick=async()=>{const b=$('run');b.disabled=true;$('status').className='note';$('status').textContent='Running… a real model can take up to a minute or two.';
+  const body={log:$('log').value,backend:{kind:backend}};if(sel)body.scenario=sel.name;
+  if(backend==='nvidia')Object.assign(body.backend,{api_key:$('nkey').value,model:$('nmodel').value});
+  if(backend==='custom')Object.assign(body.backend,{base_url:$('curl').value,model:$('cmodel').value,api_key:$('ckey').value});
+  try{const r=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json','X-Nightwatch':'1'},body:JSON.stringify(body)});
+    const d=await r.json();if(!r.ok){$('status').className='note err';$('status').textContent=d.error||'failed'}else{$('status').textContent='';render(d)}}
+  catch(e){$('status').className='note err';$('status').textContent='Could not reach the local server.'}
+  b.disabled=false};
+</script>
+</body>
+</html>

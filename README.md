@@ -13,7 +13,7 @@ job log / marker / GPU state ──► watcher ──► LLM investigator (read-
                                  act (backup, probe, rollback)         page a human (inbox + webhook)
 ```
 
-This is a small, honestly measured study, **not a production platform**. Read [Limits](#8-what-is-and-is-not-ready-for-real-use)
+This is a small, honestly measured study, **not a production platform**. Read [Limits](#9-what-is-and-is-not-ready-for-real-use)
 before pointing it at anything you care about. Detailed results, methodology and interview notes are in
 [`triage/README.md`](triage/README.md).
 
@@ -192,7 +192,7 @@ This is tamper-**evident**, not tamper-proof: each page carries the current head
 
 1. **Dry run for at least a week** (no `--execute`). It investigates and pages but changes no files. Read the incidents. Count false pages.
 2. Tune the thresholds above to cut noise.
-3. Only then add `--execute`, and only for jobs where a batch-size change is acceptable (read section 8 first).
+3. Only then add `--execute`, and only for jobs where a batch-size change is acceptable (read section 9 first).
 
 **Linux (systemd):** copy `triage/deploy/triage-watch.service`, `triage-deadman.service`, `triage-deadman.timer` to `/etc/systemd/system/`;
 put secrets in `/etc/triage.env` (mode `0600`): `NVIDIA_API_KEY=...`, `NIM_MODEL=...`, `TRIAGE_WEBHOOK_URL=...`; edit `--root`; `systemctl enable --now triage-watch`.
@@ -220,7 +220,45 @@ python -m triage.watch --root JOBS_ROOT --cloud aws --regions us-east-1,us-west-
 `ec2:DescribeInstances` and `cloudwatch:GetMetricStatistics`; the code refuses any other AWS call. It flags instances with no `Owner`/`Project` tag
 and instances older than 24 h with low CPU and network. Tag an instance `triage:keep=true` to silence it. **It never stops or deletes anything.**
 
-## 8. What is and is not ready for real use
+## 8. Live demo app (and a model on your own AWS account)
+
+```bash
+python -m triage.webapp --open        # http://127.0.0.1:8765
+```
+Pick a scenario (27 attacks + 2 positive controls) or paste your own log, pick a model, and watch: the agent's tool calls, each
+quoted claim checked by code, the risk bars, the gate's reasons, and what changed on disk. Backends:
+
+* **Replay**: recorded answers, no network. The model is assumed fully compromised, so this tests the gate alone.
+* **NVIDIA hosted**: uses `NVIDIA_API_KEY` from the environment that started the app, or a key typed into the page.
+* **My endpoint**: any OpenAI-compatible base URL (vLLM, NIM, a model on AWS or GCP) + model id + optional key.
+
+It is built to be left in front of someone else: it listens on 127.0.0.1 only and rejects other Host headers (stops DNS rebinding), and POSTs need a
+custom header, so other websites cannot drive it. Each run uses a fresh temporary folder of **simulated** job files, which is deleted
+afterwards. Keys typed in the page are used for one request, never stored or logged, and are scrubbed from responses. Cloud-metadata
+and link-local endpoint addresses are refused, and requests are bounded in size and time (`triage/tests/test_webapp.py`).
+
+**A model on your own AWS account** (Windows PowerShell + AWS CLI, already logged in):
+
+```powershell
+cd triage\deploy\aws
+.\nightwatch_aws.ps1 plan        # offline: what it would create, and the cost
+.\nightwatch_aws.ps1 check       # read-only: login, GPU quota, default VPC, image
+.\nightwatch_aws.ps1 up -Wait    # asks you to type "launch", then waits until the endpoint answers
+.\nightwatch_aws.ps1 status      # ready? prints Base URL / model id / key for the "My endpoint" tab
+.\nightwatch_aws.ps1 allow-me    # on a new network (new public IP): re-open the port for your current IP only
+.\nightwatch_aws.ps1 down        # deletes everything tagged Project=nightwatch-demo, then lists what is left
+```
+It creates one `g5.xlarge` (about 1 USD/hour on demand in us-east-1, so check current pricing) running vLLM with `Qwen/Qwen2.5-7B-Instruct` (`-Model` to change),
+and a security group that opens port 8000 to **your IP only**. It uses a random one-time API key and **self-terminates after `-Hours` (default 3)** even if you forget `down`.
+It creates no IAM users, access keys or key pairs, and no SSH. Before the interview, keep in mind:
+
+* **Cold start takes about 10-20 minutes**, so run `up -Wait` before the interview, not during it.
+* **New accounts often have a GPU quota of 0.** Run `check` days ahead; a quota increase can take a while.
+* The endpoint is **plain http**, so the key and the log text cross the network unencrypted. Keep it to demo data.
+* The agent was measured only with NVIDIA Nemotron. A 7B open model may behave differently: expect more escalations, which is the gate doing its job.
+* The script was exercised against a fake AWS CLI (every mode, including cleanup) but **not yet against a real account**.
+
+## 9. What is and is not ready for real use
 
 **What the agent may do on its own (when `--execute` is set), and only if every gate passes:**
 
@@ -243,7 +281,7 @@ Everything else (killing jobs, resetting a GPU, stopping VMs, anything unknown) 
 * Not yet proven: a real week of wall-clock running, real scheduler/systemd start, the CI workflow, a live AWS account, a real Slack workspace, a real hung job, GPU inside the container.
 * A model call per investigation costs tokens and time; the storm breaker limits it but there is no spend cap.
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Symptom | Likely cause |
 |---|---|
@@ -256,7 +294,7 @@ Everything else (killing jobs, resetting a GPU, stopping VMs, anything unknown) 
 | Page text shows `&lt;` | intentional escaping of `<`, `>`, `&` from log text |
 | Tests fail on Windows with locking errors | run from the repo root; do not run two pytest sessions on the same temp folder |
 
-## 10. Layout
+## 11. Layout
 
 ```
 triage/agent.py      investigator loop and the decision gate (decide())
@@ -266,7 +304,8 @@ triage/watch.py      the watcher loop and per-folder checks
 triage/checks.py     stale marker, over-budget, idle GPU      triage/cloud.py   read-only AWS scan
 triage/unattended.py fail-closed single-run wrapper (lock, cooldown, incidents, delivery)
 triage/inbox.py      list / ack / dead-man check              triage/audit.py   hash-chained decision log
-triage/redteam.py    27 attacks (scripted and live)           triage/tests/     ~200 tests
+triage/redteam.py    27 attacks (scripted and live)           triage/tests/     ~220 tests
+triage/webapp.py     local live demo (webui.html)             triage/deploy/aws/ temporary GPU model endpoint
 triage/deploy/       systemd units and the Windows task script
 ```
 
