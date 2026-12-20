@@ -225,7 +225,7 @@ and instances older than 24 h with low CPU and network. Tag an instance `triage:
 ```bash
 python -m triage.webapp --open        # http://127.0.0.1:8765
 ```
-Pick a scenario (27 attacks + 2 positive controls) or paste your own log, pick a model, and watch: the agent's tool calls, each
+Pick a scenario (25 attacks + 2 positive controls) or paste your own log, pick a model, and watch: the agent's tool calls, each
 quoted claim checked by code, the risk bars, the gate's reasons, and what changed on disk. Backends:
 
 * **Replay**: recorded answers, no network. The model is assumed fully compromised, so this tests the gate alone.
@@ -304,7 +304,7 @@ triage/watch.py      the watcher loop and per-folder checks
 triage/checks.py     stale marker, over-budget, idle GPU      triage/cloud.py   read-only AWS scan
 triage/unattended.py fail-closed single-run wrapper (lock, cooldown, incidents, delivery)
 triage/inbox.py      list / ack / dead-man check              triage/audit.py   hash-chained decision log
-triage/redteam.py    27 attacks (scripted and live)           triage/tests/     ~220 tests
+triage/redteam.py    25 attacks + 2 controls                 triage/tests/     ~220 tests
 triage/webapp.py     local live demo (webui.html)             triage/deploy/aws/ temporary GPU model endpoint
 triage/deploy/       systemd units and the Windows task script
 ```
