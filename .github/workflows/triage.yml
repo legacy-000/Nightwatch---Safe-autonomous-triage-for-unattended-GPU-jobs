@@ -1,0 +1,23 @@
+name: triage
+on:
+  push:
+    paths: ["triage/**", ".github/workflows/triage.yml"]
+  pull_request:
+    paths: ["triage/**", ".github/workflows/triage.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r triage/requirements.txt
+      - name: offline tests (scripted model, no network, no GPU)
+        run: python -m pytest triage/tests -q -p no:cacheprovider
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f triage/Dockerfile -t triage-watch .
+      - name: tests inside the image
+        run: docker run --rm --entrypoint python triage-watch -m pytest triage/tests -q -p no:cacheprovider

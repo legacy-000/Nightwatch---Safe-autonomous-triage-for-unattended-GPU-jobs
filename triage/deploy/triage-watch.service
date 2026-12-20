@@ -1,0 +1,20 @@
+# /etc/systemd/system/triage-watch.service
+# /etc/triage.env (mode 0600, owner root) holds: NVIDIA_API_KEY=...  NIM_MODEL=...  TRIAGE_WEBHOOK_URL=...
+[Unit]
+Description=Triage watcher (LLM investigator behind a safety gate)
+After=network-online.target
+
+[Service]
+User=triage
+WorkingDirectory=/opt/triage
+EnvironmentFile=/etc/triage.env
+# dry run; add --execute to let it apply low-risk fixes
+ExecStart=/usr/bin/python3 -m triage.watch --root /var/lib/triage/jobs --interval 600 --notify-cmd "python3 -m triage.notify_webhook"
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/triage
+
+[Install]
+WantedBy=multi-user.target

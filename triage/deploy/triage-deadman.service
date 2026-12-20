@@ -1,0 +1,10 @@
+# Runs OUTSIDE the watcher's process: if the watcher dies, this is what notices.
+[Unit]
+Description=Triage watcher dead-man check
+
+[Service]
+Type=oneshot
+User=triage
+WorkingDirectory=/opt/triage
+EnvironmentFile=/etc/triage.env
+ExecStart=/usr/bin/python3 -m triage.inbox check --root /var/lib/triage/jobs --max-age 1800 --notify-cmd "python3 -m triage.notify_webhook"

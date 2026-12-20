@@ -1,0 +1,4 @@
+*
+!triage
+triage/**/__pycache__
+triage/**/*.pyc

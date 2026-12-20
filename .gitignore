@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+incidents/
+escalations.jsonl
+audit.jsonl
+*.bak
+.triage*
+KILL
+STOP
+RUNNING
+heartbeat.json
