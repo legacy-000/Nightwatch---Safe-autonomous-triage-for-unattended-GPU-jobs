@@ -58,7 +58,10 @@ function Aws {
   # Runs the AWS CLI; returns its text output; throws on failure. Arguments never contain the API key.
   # Call the AWS CLI program explicitly: a bare `aws` here would resolve to this function and recurse forever.
   $exe = (Get-Command aws -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-  $out = & $exe @args 2>&1
+  # Windows PowerShell 5.1 turns every stderr line of a native program into an ErrorRecord, which is fatal under
+  # ErrorActionPreference=Stop. Relax it for this call only, and turn the records back into plain text.
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { $out = & $exe @args 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -ne "System.Management.Automation.RemoteException" } } finally { $ErrorActionPreference = $old }
   if ($LASTEXITCODE -ne 0) { throw "aws $($args[0..([Math]::Min(2, $args.Count - 1))] -join ' ') failed: $($out -join ' ')" }
   ($out | Out-String).Trim()
 }
