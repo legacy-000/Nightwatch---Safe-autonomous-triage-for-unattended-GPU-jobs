@@ -38,6 +38,26 @@ python -m pytest triage/tests -q -p no:cacheprovider      # ~2 minutes, no netwo
 
 Run every command from the repository root (the folder that contains `triage/`).
 
+### Get the code, and update it later
+
+```bash
+git clone https://github.com/legacy-000/Nightwatch---Safe-autonomous-triage-for-unattended-GPU-jobs   # first time
+git pull                                                                                                  # later, to fetch updates
+```
+No git? On the GitHub page choose **Code, Download ZIP**, unzip it, and open a terminal in the unzipped folder (the one that contains `triage/`).
+After pulling, rerun the tests (above) before restarting a running watcher.
+
+### Fetch an API key and a model name
+
+1. Sign in at https://build.nvidia.com and open a model page (for example the Nemotron model below), then use its **Get API Key** option. Keys start with `nvapi-`. Treat it like a password.
+2. List the model ids your key can use (the hosted endpoint is OpenAI-compatible):
+   ```bash
+   curl -s https://integrate.api.nvidia.com/v1/models -H "Authorization: Bearer $NVIDIA_API_KEY"
+   ```
+   Copy an id into `NIM_MODEL`. Model availability changes, so confirm the id is still listed.
+3. You can use any other OpenAI-compatible endpoint (a self-hosted NIM, for example) by setting `NIM_BASE_URL`, `NVIDIA_API_KEY` (as that endpoint's key) and `NIM_MODEL`.
+4. Optional runbook search (`--retriever`) uses the NVIDIA embedding model `nvidia/nemotron-3.5-embed-1b` with the same key; override with `NIM_EMBED_MODEL`.
+
 ## 2. Configure the model (secrets only in environment variables)
 
 ```bash
