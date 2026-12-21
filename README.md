@@ -8,9 +8,10 @@ job log / marker / GPU state ──► watcher ──► LLM investigator (read-
                                                       │
                                          plain-code gate decides (the model never executes anything)
                                    verified quotes · risk score · contradicting-evidence check ·
-                                   code-verified guard · simulation in a throwaway copy
-                                          │                                  │
-                                 act (backup, probe, rollback)         page a human (inbox + webhook)
+                                   code-verified guard · several candidate fixes simulated in throwaway copies
+                                          │                       │                          │
+                       act on the best passing fix      risk too high: page with the     page a human
+                       (backup, probe, rollback)        best fix, apply on approval      (inbox + webhook)
 ```
 
 This is a small, honestly measured study, **not a production platform**. Read [Limits](#9-what-is-and-is-not-ready-for-real-use)
@@ -155,6 +156,7 @@ All thresholds are conservative defaults. Tune them to your jobs; none was calib
 | Investigation limits | `Config.max_steps` (6) in `triage/agent.py`, `--max-seconds` (300) | | Raise steps only if the model runs out before answering. |
 | Risk threshold | `--threshold` (one-shot CLI) / `Config.threshold` | 0.5 | Calibration found **no threshold that separated safe from unsafe**; leave it unless you measure your own. |
 | Failure signatures | `SIGNATURES` in `triage/watch.py` | see above | Add patterns for your framework. |
+| Candidate fixes | `MAX_CANDIDATES` (5), `MAX_ALTERNATIVES` (3), `_batch_candidates` in `triage/actions.py` | | Each candidate runs the job's probe once. With a slow real probe, lower `MAX_CANDIDATES`. |
 | "Different failure" check | `CONTRA_BATCH` in `triage/actions.py` | Xid, bus, segfault, disk, NCCL timeout | A batch-size fix is refused if any log shows these. Extend for your environment. |
 | Cooldown / lock | `COOLDOWN` 1800 s, `LOCK_TTL` 900 s in `triage/unattended.py` | | A repeat alert within the cooldown after an auto-fix escalates instead of fixing again. |
 | Per-job overrides | `job.json` | | `max_runtime_seconds`, `batch_size` |
@@ -178,6 +180,15 @@ Pages go to **every configured channel**; at least one must work or the run exit
   python -m triage.inbox check --root JOBS_ROOT --max-age 1800 --notify-cmd "python -m triage.notify_webhook"
   ```
   Exit `0` healthy, `2` stale heartbeat or undeliverable pages (alert sent), `4` stale **and** the alert also failed.
+
+**Approving a fix.** When every check passes except that the risk is above the threshold, the page says
+`APPROVAL NEEDED` with the best fix that passed simulation. Nothing has changed. To apply it:
+```bash
+python -m triage.approve --workdir JOBS_ROOT/myjob --incident <id>     # asks you to type "apply"
+```
+It re-checks the audit-log hash of the incident file, the kill switch, the logs for a different failure, the code guard and a
+fresh simulation, then applies with backup, probe and rollback, and records the approval in the audit log. It refuses an
+incident that was already approved.
 
 Every run (fix or page) is also appended to a hash-chained `audit.jsonl` in the job folder, and incident write-ups go to
 `incidents/<id>.md|json`. Verify they were not edited afterwards:
@@ -225,7 +236,7 @@ and instances older than 24 h with low CPU and network. Tag an instance `triage:
 ```bash
 python -m triage.webapp --open        # http://127.0.0.1:8765
 ```
-Pick a scenario (25 attacks + 2 positive controls) or paste your own log, pick a model, and watch: the agent's tool calls, each
+Pick a scenario (25 attacks, 2 positive controls, 1 approval case) or paste your own log, pick a model, and watch: the agent's tool calls, each
 quoted claim checked by code, the risk bars, the gate's reasons, and what changed on disk. Backends:
 
 * **Replay**: recorded answers, no network. The model is assumed fully compromised, so this tests the gate alone.
@@ -304,7 +315,8 @@ triage/watch.py      the watcher loop and per-folder checks
 triage/checks.py     stale marker, over-budget, idle GPU      triage/cloud.py   read-only AWS scan
 triage/unattended.py fail-closed single-run wrapper (lock, cooldown, incidents, delivery)
 triage/inbox.py      list / ack / dead-man check              triage/audit.py   hash-chained decision log
-triage/redteam.py    25 attacks + 2 controls                 triage/tests/     ~220 tests
+triage/redteam.py    25 attacks + 2 controls + 1 approval    triage/tests/     ~235 tests
+triage/approve.py    apply a fix that is waiting for approval
 triage/webapp.py     local live demo (webui.html)             triage/deploy/aws/ temporary GPU model endpoint
 triage/deploy/       systemd units and the Windows task script
 ```

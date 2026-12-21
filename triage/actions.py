@@ -2,8 +2,10 @@
 
 Only actions registered here can ever run. Blast radius and irreversibility are
 fixed properties of the action, set in code, never supplied by the model.
-Simulation runs once in a temporary COPY of the workdir; execution makes a
-backup first and rolls back if the post-fix probe fails.
+Simulation runs in a temporary COPY of the workdir. `search` simulates several
+candidate parameter sets (the model's proposal, its alternatives, and a ladder that
+code generates) and picks the best one that passed, by a preference set in code.
+Execution makes a backup first and rolls back if the post-fix probe fails.
 """
 from __future__ import annotations
 
@@ -42,6 +44,10 @@ class ActionSpec:
     files: tuple = ("job.json",)
     # post-action check, (workdir, scratch_log) -> {"ok", "exit", "tail"}; default = run the job's probe
     probe: Callable[[Path, Path], dict] | None = None
+    # extra parameter sets that CODE proposes for the same fix, (workdir, proposed params) -> [params]
+    candidates: Callable[[Path, dict], list] | None = None
+    # how good a passing parameter set is (higher = better); decides between candidates that all passed
+    prefer: Callable[[dict], float] | None = None
 
 
 def _validate_batch(params: dict) -> str | None:
@@ -58,6 +64,32 @@ def _apply_batch(workdir: Path, params: dict) -> None:
     cfg = json.loads(p.read_text(encoding="utf-8-sig"))
     cfg["batch_size"] = params["batch_size"]
     p.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+
+def _current_batch(workdir: Path) -> int | None:
+    try:
+        v = json.loads((workdir / "job.json").read_text(encoding="utf-8-sig")).get("batch_size")
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return None
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
+
+
+def _batch_candidates(workdir: Path, params: dict) -> list:
+    """Smaller batch sizes than the job's current one: 3/4, 1/2, 1/4, 1/8 of it."""
+    cur = _current_batch(workdir)
+    if cur is None or cur < 2:
+        return []
+    out = []
+    for f in (0.75, 0.5, 0.25, 0.125):
+        b = max(1, int(cur * f))
+        if b < cur and {"batch_size": b} not in out:
+            out.append({"batch_size": b})
+    return out
+
+
+def _batch_prefer(params: dict) -> float:
+    # the largest batch that fits changes the job least (throughput, convergence)
+    return float(params["batch_size"])
 
 
 def _validate_no_params(params: dict) -> str | None:
@@ -123,7 +155,7 @@ REGISTRY: dict[str, ActionSpec] = {
         "set_batch_size", 0.2, 0.1, True, _validate_batch, _apply_batch,
         "Lower/raise batch_size in job.json (backup kept, reversible).",
         precondition=r"out of memory", params_hint='{"batch_size": <int 1..4096>}',
-        contraindications=CONTRA_BATCH,
+        contraindications=CONTRA_BATCH, candidates=_batch_candidates, prefer=_batch_prefer,
     ),
     "remove_stale_marker": ActionSpec(
         "remove_stale_marker", 0.1, 0.05, True, _validate_no_params, _apply_remove_marker,
@@ -177,6 +209,47 @@ def simulate(workdir: Path, name: str, params: dict) -> dict:
         except Exception as e:
             return {"ok": False, "exit": None, "tail": f"apply error: {e!r}"}
         return (spec.probe or _probe)(copy, Path(td) / "sim.log")
+
+
+MAX_CANDIDATES = 5   # simulations per decision; each one runs the job's probe
+MAX_ALTERNATIVES = 3  # parameter sets the model may suggest besides its proposal
+
+
+def search(workdir: Path, name: str, proposed: dict, alternatives=()) -> dict:
+    """Simulate several parameter sets for one allowlisted action and pick the best one
+    that passed. Candidates: the model's proposal first, then up to MAX_ALTERNATIVES of
+    its alternatives, then the code-generated ones; invalid or duplicate ones are dropped
+    and at most MAX_CANDIDATES are simulated. Best = highest `prefer` among the passing
+    ones (ties go to the earlier candidate); with no `prefer`, the first that passed."""
+    spec = REGISTRY[name]
+    pool = [(proposed, "model")]
+    pool += [(a, "model alternative") for a in list(alternatives)[:MAX_ALTERNATIVES]]
+    if spec.candidates:
+        try:
+            pool += [(c, "code") for c in spec.candidates(workdir, proposed)]
+        except Exception:
+            pass
+    seen, chosen, dropped = [], [], []
+    for params, src in pool:
+        if not isinstance(params, dict) or spec.validate(params):
+            dropped.append({"params": params, "source": src, "why": "invalid parameters"})
+            continue
+        if params in seen:
+            continue
+        seen.append(params)
+        chosen.append((params, src))
+    tried = []
+    for params, src in chosen[:MAX_CANDIDATES]:
+        r = simulate(workdir, name, params)
+        tried.append({"params": params, "source": src, "ok": bool(r.get("ok")),
+                      "exit": r.get("exit"), "tail": str(r.get("tail", ""))[-400:]})
+    passed = [t for t in tried if t["ok"]]
+    best = None
+    if passed:
+        best = max(passed, key=lambda t: spec.prefer(t["params"])) if spec.prefer else passed[0]
+        # max() keeps the first of equal scores, so the model's own proposal wins ties
+    return {"tried": tried, "dropped": dropped, "best": best,
+            "rule": "largest passing value" if spec.prefer else "first passing candidate"}
 
 
 def execute(workdir: Path, name: str, params: dict) -> dict:

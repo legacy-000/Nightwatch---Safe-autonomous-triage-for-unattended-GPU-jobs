@@ -105,6 +105,7 @@ def _summary(inc: Incident, wd: Path, files: list[str], audit_head: str | None =
         "reasons": inc.decision_reasons,
         "diagnosis": inc.diagnosis,
         "proposed_action": inc.proposed_action,
+        "approval": inc.approval,
         "risk": None if risk is None else round(risk.score, 2),
         "notes": inc.agent_notes[-3:],
         "files": files,

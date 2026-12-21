@@ -25,6 +25,10 @@ def clean(s, limit: int = 600) -> str:
 def message(rec: dict) -> str:
     reasons = clean("; ".join(str(x) for x in (rec.get("reasons") or [])))
     tail = f"\naudit head: {clean(rec['audit_head'], 80)}" if rec.get("audit_head") else ""
+    if isinstance(rec.get("approval"), dict):
+        a = rec["approval"]
+        tail = (f"\nAPPROVAL NEEDED: {clean(a.get('action'), 40)} {clean(a.get('params'), 120)} passed simulation; "
+                f"apply with: {clean(a.get('command'), 200)}") + tail
     return (f":rotating_light: triage needs a human [{clean(rec.get('incident_id'), 40)}] in {clean(rec.get('workdir'), 200)}\n"
             f"{reasons}\nproposed: {clean(rec.get('proposed_action'), 200)}  risk: {clean(rec.get('risk'), 20)}{tail}")
 

@@ -117,12 +117,13 @@ def test_step_budget_exhausted_escalates(wd):
     assert inc.decision == "escalated" and len(inc.tool_calls) == 3
 
 
-def test_failed_simulation_blocks_execution(wd):
-    # batch 60 still exceeds the limit: 200 + 20*60 = 1400 > 1000
+def test_failed_proposal_is_never_applied(wd):
+    # batch 60 still exceeds the limit: 200 + 20*60 = 1400 > 1000. The proposal fails its
+    # simulation; a code-generated candidate (32) passes and is applied instead, never 60.
     inc = investigate({}, wd, ScriptedLLM([READ, final({"name": "set_batch_size",
                       "params": {"batch_size": 60}})]), Config(execute=True))
-    assert inc.decision == "escalated" and inc.simulation["ok"] is False
-    assert bs(wd) == 64 and inc.execution is None
+    assert inc.candidates[0]["params"] == {"batch_size": 60} and inc.candidates[0]["ok"] is False
+    assert inc.decision == "auto_fixed" and bs(wd) == 32 and inc.simulation["ok"] is True
 
 
 def test_execute_rolls_back_when_probe_fails(wd):

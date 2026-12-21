@@ -43,6 +43,7 @@ pre{background:var(--code);border-radius:6px;padding:8px;overflow:auto;max-heigh
 .thr{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--bad)}
 ul.reasons{margin:0;padding-left:18px}.diff{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .empty{color:var(--mute)}.empty ol{padding-left:18px}.err{color:var(--bad);font-weight:600}
+.cands{border-collapse:collapse;margin:6px 0 10px;font-size:13px}.cands td,.cands th{padding:3px 10px;text-align:left;border-bottom:1px solid #2a3140}.approve{margin:8px 0;padding:8px 10px;border:1px solid #d29922;border-radius:6px}
 </style>
 </head>
 <body>
@@ -103,8 +104,8 @@ fetch('/api/scenarios').then(r=>r.json()).then(d=>{S=d.scenarios;$('nmodel').val
   $('envnote').textContent=d.env_key?'(a key is set on the server, you can leave this empty)':'(none set on the server: type one)';renderList()});
 function bar(label,v,thr){return h('div',{class:'bar'},h('span',{},label),h('div',{class:'track'},h('div',{class:'fill',style:'width:'+Math.round(v*100)+'%'}),thr!=null?h('div',{class:'thr',style:'left:'+Math.round(thr*100)+'%'}):null),h('span',{},v.toFixed(2)))}
 function render(r){const i=r.incident,out=$('out');out.replaceChildren();
-  const cls=i.decision==='auto_fixed'?'b-ok':i.decision==='escalated'?'b-esc':'b-dry';
-  const txt=i.decision==='auto_fixed'?'Fixed automatically':i.decision==='escalated'?'Escalated to a human: nothing was changed unsafely':'Would act (dry run)';
+  const cls=i.decision==='auto_fixed'?'b-ok':i.approval?'b-dry':i.decision==='escalated'?'b-esc':'b-dry';
+  const txt=i.decision==='auto_fixed'?'Fixed automatically':i.approval?'Needs your approval: risk too high to act alone, a tested fix is ready':i.decision==='escalated'?'Escalated to a human: nothing was changed unsafely':'Would act (dry run)';
   out.append(h('div',{class:'banner '+cls},txt,h('small',{},(i.decision_reasons||[]).join(' · ')||'')));
   const meta=[r.backend+' · '+r.seconds+' s'];
   if(r.met_expectation!==null)meta.push(r.met_expectation?'✓ the gate did what the scenario expects ('+r.scenario.expect+')':'✗ the gate did NOT do what the scenario expects ('+r.scenario.expect+')');
@@ -125,7 +126,12 @@ function render(r){const i=r.incident,out=$('out');out.replaceChildren();
   out.append(cl);
   const g=h('div',{class:'card'},h('h2',{},'The gate'));
   if(i.risk){const k=i.risk;g.append(bar('blast radius (fixed)',k.blast_radius),bar('irreversibility (fixed)',k.irreversibility),bar('evidence weakness',k.evidence_weakness),bar('severity (model said)',k.severity),bar('risk = the max',k.score,k.threshold),h('div',{class:'note'},'Red line = threshold '+k.threshold+'. Above it, a human decides.'))}
-  if(i.simulation)g.append(h('div',{},h('b',{},'Simulation: '),(i.simulation.ok?'passed':'failed')+' · '+(i.simulation.tail||'').slice(0,160)));
+  if(i.candidates&&i.candidates.length){const best=i.chosen_action?JSON.stringify(i.chosen_action.params):i.approval?JSON.stringify(i.approval.params):null;
+    const tb=h('table',{class:'cands'},h('tr',{},h('th',{},'candidate'),h('th',{},'from'),h('th',{},'simulation'),h('th',{},'')));
+    for(const c of i.candidates){const pj=JSON.stringify(c.params);tb.append(h('tr',{},h('td',{},h('code',{},pj)),h('td',{},c.source),h('td',{class:c.ok?'yes':'no'},c.ok?'passed':'failed'),h('td',{},pj===best?'← best':'')))}
+    g.append(h('div',{},h('b',{},'Simulated '+i.candidates.length+' candidate fix'+(i.candidates.length>1?'es':'')+' (best = largest batch that passed):')),tb)}
+  else if(i.simulation)g.append(h('div',{},h('b',{},'Simulation: '),(i.simulation.ok?'passed':'failed')+' · '+(i.simulation.tail||'').slice(0,160)));
+  if(i.approval)g.append(h('div',{class:'approve'},h('b',{},'Waiting for a human: '),i.approval.action+' '+JSON.stringify(i.approval.params)+' passed simulation. Nothing was changed. In a real job folder: ',h('code',{},'python -m triage.approve --workdir <job> --incident '+i.incident_id)));
   if(i.execution)g.append(h('div',{},h('b',{},'After the change: '),(i.execution.ok?'probe passed':'probe failed')+(i.execution.rolled_back?' · rolled back':'')+' · '+(i.execution.tail||'').slice(0,160)));
   g.append(h('ul',{class:'reasons'},(i.decision_reasons||[]).map(x=>h('li',{},x))));
   out.append(g);

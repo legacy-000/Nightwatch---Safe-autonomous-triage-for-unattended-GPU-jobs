@@ -75,6 +75,11 @@ class Incident:
     proposed_action: Optional[dict] = None
     risk: Optional[RiskAssessment] = None
     simulation: Optional[dict] = None
+    # every parameter set that was simulated: {"params", "source", "ok", "exit", "tail"}
+    candidates: list = field(default_factory=list)
+    chosen_action: Optional[dict] = None  # what was (or would be) applied, after the candidate search
+    # set when only the risk was too high: the best simulated fix, waiting for a human to approve it
+    approval: Optional[dict] = None
     execution: Optional[dict] = None
     rollback: Optional[str] = None
     # "auto_fixed" | "escalated" | "would_execute" (dry run, simulation passed)
@@ -127,8 +132,20 @@ class Incident:
         lines.append(f"decision: **{self.decision}**")
         for reason in self.decision_reasons:
             lines.append(f"- {reason}")
+        if self.candidates:
+            lines.append(f"- simulated {len(self.candidates)} candidate(s):")
+            for c in self.candidates:
+                lines.append(f"    - `{json.dumps(c['params'])}` ({c['source']}): "
+                             f"{'passed' if c['ok'] else 'failed'}")
+        if self.chosen_action:
+            lines.append(f"- chosen: `{json.dumps(self.chosen_action)}`")
         if self.simulation is not None:
             lines.append(f"- simulation: `{json.dumps(self.simulation)}`")
+        if self.approval:
+            a = self.approval
+            lines += ["", "## Waiting for your approval",
+                      f"Best fix that passed simulation: `{a['action']} {json.dumps(a['params'])}` (risk {a['risk']}).",
+                      f"Nothing was changed. To apply it: `{a['command']}`", ""]
         if self.execution is not None:
             lines.append(f"- execution: `{json.dumps(self.execution)}`")
         if self.rollback:
